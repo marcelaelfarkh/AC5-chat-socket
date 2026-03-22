@@ -1,0 +1,243 @@
+---
+---
+
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chat en tiempo real</title>
+
+    <style>
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: #ece5dd;
+      }
+
+      .pantalla-login {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+      }
+
+      .tarjeta-login {
+        background: white;
+        padding: 2rem;
+        border-radius: 12px;
+        width: 320px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+      }
+
+      .tarjeta-login h2 {
+        margin-top: 0;
+        text-align: center;
+        color: #1f2937;
+      }
+
+      input,
+      button {
+        width: 100%;
+        padding: 10px;
+        box-sizing: border-box;
+        margin-top: 10px;
+        border-radius: 8px;
+        border: 1px solid #d1d5db;
+        font-size: 14px;
+      }
+
+      button {
+        background: #25d366;
+        color: white;
+        border: none;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #1fb85a;
+      }
+
+      .pantalla-chat {
+        display: none;
+        height: 100vh;
+        flex-direction: column;
+      }
+
+      .cabecera {
+        background: #075e54;
+        color: white;
+        padding: 1rem;
+        font-weight: bold;
+      }
+
+      .mensajes {
+        flex: 1;
+        overflow-y: auto;
+        padding: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .mensaje {
+        background: white;
+        padding: 10px 12px;
+        border-radius: 10px;
+        max-width: 65%;
+        border: 1px solid #ddd;
+      }
+
+      .mensaje.propio {
+        background: #dcf8c6;
+        align-self: flex-end;
+      }
+
+      .mensaje .usuario {
+        font-weight: bold;
+        margin-bottom: 4px;
+      }
+
+      .mensaje .hora {
+        font-size: 12px;
+        color: #555;
+        margin-top: 4px;
+      }
+
+      .sistema {
+        text-align: center;
+        color: #555;
+        font-size: 13px;
+      }
+
+      .zona-envio {
+        display: flex;
+        gap: 10px;
+        padding: 1rem;
+        background: #f0f2f5;
+        border-top: 1px solid #d1d5db;
+      }
+
+      .zona-envio input {
+        flex: 1;
+        margin-top: 0;
+      }
+
+      .zona-envio button {
+        width: 110px;
+        margin-top: 0;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="login" class="pantalla-login">
+      <div class="tarjeta-login">
+        <h2>Entrar al chat</h2>
+        <input id="nombre" type="text" placeholder="Tu nombre" />
+        <button id="botonEntrar" type="button">Entrar</button>
+      </div>
+    </div>
+
+    <div id="chat" class="pantalla-chat">
+      <div class="cabecera">Chat en tiempo real</div>
+      <div id="mensajes" class="mensajes"></div>
+
+      <div class="zona-envio">
+        <input id="textoMensaje" type="text" placeholder="Escribe un mensaje..." />
+        <button id="botonEnviar" type="button">Enviar</button>
+      </div>
+    </div>
+
+    <script is:inline>
+      function iniciarChat() {
+        const socket = io("http://localhost:3000");
+
+        const login = document.getElementById("login");
+        const chat = document.getElementById("chat");
+        const inputNombre = document.getElementById("nombre");
+        const botonEntrar = document.getElementById("botonEntrar");
+        const inputMensaje = document.getElementById("textoMensaje");
+        const botonEnviar = document.getElementById("botonEnviar");
+        const contenedorMensajes = document.getElementById("mensajes");
+
+        let nombreUsuario = "";
+
+        socket.on("connect", () => {
+          console.log("Conectado al servidor:", socket.id);
+        });
+
+        socket.on("mensaje-recibido", (mensaje) => {
+          const div = document.createElement("div");
+
+          if (mensaje.usuario === nombreUsuario) {
+            div.className = "mensaje propio";
+            div.innerHTML = `
+              <div>${mensaje.texto}</div>
+              <div class="hora">${mensaje.hora}</div>
+            `;
+          } else {
+            div.className = "mensaje";
+            div.innerHTML = `
+              <div class="usuario">${mensaje.usuario}</div>
+              <div>${mensaje.texto}</div>
+              <div class="hora">${mensaje.hora}</div>
+            `;
+          }
+
+          contenedorMensajes.appendChild(div);
+          contenedorMensajes.scrollTop = contenedorMensajes.scrollHeight;
+        });
+
+        socket.on("notificacion", (texto) => {
+          const div = document.createElement("div");
+          div.className = "sistema";
+          div.textContent = texto;
+          contenedorMensajes.appendChild(div);
+          contenedorMensajes.scrollTop = contenedorMensajes.scrollHeight;
+        });
+
+        function entrarAlChat() {
+          nombreUsuario = inputNombre.value.trim();
+
+          if (!nombreUsuario) {
+            alert("Escribe tu nombre");
+            return;
+          }
+
+          socket.emit("entrar-chat", nombreUsuario);
+          login.style.display = "none";
+          chat.style.display = "flex";
+        }
+
+        function enviarMensaje() {
+          const texto = inputMensaje.value.trim();
+
+          if (!texto) return;
+
+          socket.emit("enviar-mensaje", texto);
+          inputMensaje.value = "";
+        }
+
+        botonEntrar.addEventListener("click", entrarAlChat);
+        botonEnviar.addEventListener("click", enviarMensaje);
+
+        inputNombre.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            entrarAlChat();
+          }
+        });
+
+        inputMensaje.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            enviarMensaje();
+          }
+        });
+      }
+
+      const scriptSocket = document.createElement("script");
+      scriptSocket.src = "http://localhost:3000/socket.io/socket.io.js";
+      scriptSocket.onload = iniciarChat;
+      document.body.appendChild(scriptSocket);
+    </script>
+  </body>
+</html>
